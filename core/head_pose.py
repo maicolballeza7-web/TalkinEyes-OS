@@ -16,11 +16,11 @@ class HeadPoseEstimator:
         self.model_points_3d = np.array(
             [
                 (0.0, 0.0, 0.0),       # Nariz
-                (0.0, -63.6, -12.5),   # Mentón
-                (-43.3, 32.7, -26.0),  # Ojo izquierdo
-                (43.3, 32.7, -26.0),   # Ojo derecho
-                (-28.9, -28.9, -24.1), # Boca izquierda
-                (28.9, -28.9, -24.1),  # Boca derecha
+                (0.0, 63.6, -12.5),    # Mentón
+                (-43.3, -32.7, -26.0), # Ojo izquierdo
+                (43.3, -32.7, -26.0),  # Ojo derecho
+                (-28.9, 28.9, -24.1),  # Boca izquierda
+                (28.9, 28.9, -24.1),   # Boca derecha
             ],
             dtype=np.float64,
         )

@@ -117,7 +117,7 @@ class Menu:
             25,
             text=self.titulo,
             font=("Segoe UI", 25, "bold"),
-            fill="#263238",
+            fill="#262947",
         )
 
         if self.subtitulo:
@@ -186,7 +186,7 @@ class Menu:
                 (arriba + abajo) / 2,
                 text=opcion,
                 font=fuente,
-                fill="#263238",
+                fill="#FFFFFF",
             )
 
     def resaltar(self) -> None:
@@ -247,8 +247,10 @@ class Menu:
     def iniciar(self) -> None:
         """Muestra el menú y comienza el escaneo automático."""
         self.frame.place(x=260, y=0)
+        self.indice_actual = 0  
         self.resaltar()
-        self.siguiente()
+        
+        self.timer_id = self.ventana.after(2500, self.siguiente)
 
     def detener(self) -> None:
         """Oculta el menú y cancela el avance programado."""

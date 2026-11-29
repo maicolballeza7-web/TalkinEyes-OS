@@ -44,8 +44,11 @@ def calcular_ear(puntos_ojo: list, ancho_imagen: int, alto_imagen: int) -> float
         (p.x * ancho_imagen, p.y * alto_imagen)
         for p in puntos_ojo
     ]
-      # Si no hay exactamente 6 puntos, no podemos calcular el EAR.
+    # Si no hay exactamente 6 puntos, no podemos calcular el EAR.
     if len(coordenadas) != 6:
+        return None
+
+    if not np.isfinite(coordenadas).all():
         return None
 
     # Los 6 puntos forman esta figura:
@@ -62,13 +65,10 @@ def calcular_ear(puntos_ojo: list, ancho_imagen: int, alto_imagen: int) -> float
     p1, p2, p3, p4, p5, p6 = coordenadas
 
     # Distancia vertical 1: entre p2 y p6.
-    vertical_1 = np.linalg.norm(np.array(p2) - np.array(p6))
-
-    # Distancia vertical 2: entre p3 y p5.
-    vertical_2 = np.linalg.norm(np.array(p3) - np.array(p5))
-
-    # Distancia horizontal: entre p1 y p4.
-    horizontal = np.linalg.norm(np.array(p1) - np.array(p4))
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        vertical_1 = np.linalg.norm(np.array(p2) - np.array(p6))
+        vertical_2 = np.linalg.norm(np.array(p3) - np.array(p5))
+        horizontal = np.linalg.norm(np.array(p1) - np.array(p4))
 
     # Protección: si la distancia horizontal es casi cero,
     # el cálculo se vuelve inestable (dividir por cero).
@@ -78,7 +78,11 @@ def calcular_ear(puntos_ojo: list, ancho_imagen: int, alto_imagen: int) -> float
 
     # La fórmula del EAR: promedio de las dos verticales,
     # dividido por la horizontal.
-    ear = (vertical_1 + vertical_2) / (2.0 * horizontal)
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        ear = (vertical_1 + vertical_2) / (2.0 * horizontal)
+    if not np.isfinite(ear):
+        return None
+
     return ear
 
 

@@ -1,4 +1,5 @@
 import json
+import math
 import os
 
 
@@ -10,13 +11,21 @@ class Calibrador:
         self.ears_cerrados: list[float] = []
         self.ruta_archivo: str = "perfil_usuario.json"
 
-    def agregar_abierto(self, ear: float) -> None:
-        """Agrega un valor EAR medido con los ojos abiertos."""
-        self.ears_abiertos.append(ear)
+    def agregar_abierto(self, ear: float) -> bool:
+        """Agrega EAR abierto; devuelve False si la muestra es inválida."""
+        if not math.isfinite(ear) or ear < 0:
+            return False
 
-    def agregar_cerrado(self, ear: float) -> None:
-        """Agrega un valor EAR medido con los ojos cerrados."""
+        self.ears_abiertos.append(ear)
+        return True
+
+    def agregar_cerrado(self, ear: float) -> bool:
+        """Agrega EAR cerrado; devuelve False si la muestra es inválida."""
+        if not math.isfinite(ear) or ear < 0:
+            return False
+
         self.ears_cerrados.append(ear)
+        return True
 
     def calcular_umbrales(self) -> tuple[float, float]:
         """Calcula los umbrales de cierre y reapertura."""
@@ -27,11 +36,12 @@ class Calibrador:
         prom_abierto: float = sum(self.ears_abiertos) / len(self.ears_abiertos)
         prom_cerrado: float = sum(self.ears_cerrados) / len(self.ears_cerrados)
 
-        umbral_cierre: float = (
-            prom_cerrado + (prom_abierto - prom_cerrado) * 0.3
-        )
-        umbral_reapertura: float = (
-            prom_cerrado + (prom_abierto - prom_cerrado) * 0.7
-        )
+        diferencia = prom_abierto - prom_cerrado
+        if diferencia < 0.05:  # Si la diferencia es muy pequeña o negativa
+            print("⚠️ Calibración inválida: Los datos no son lógicos. Usando valores por defecto.")
+            return 0.16, 0.28
+
+        umbral_cierre: float = prom_cerrado + (diferencia * 0.3)
+        umbral_reapertura: float = prom_cerrado + (diferencia * 0.7)
 
         return umbral_cierre, umbral_reapertura

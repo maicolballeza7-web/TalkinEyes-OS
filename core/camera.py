@@ -36,6 +36,7 @@ class Camera:
                 f"Unable to open camera with index {self.camera_index}."
             )
     #Antes de leer la camara verifica que este abierta 
+    #aqui iria el try exept
     def read(self) -> Any:
         """Read and return one BGR frame from the camera."""
         if not self.is_opened:

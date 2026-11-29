@@ -5,3 +5,5 @@ opencv-contrib-python==5.0.0.93
 mediapipe==0.10.21
 # MediaPipe 0.10.21 requires NumPy < 2.
 numpy==1.26.4
+pytest
+pytest-cov

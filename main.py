@@ -8,6 +8,7 @@ FASE: Semana 2, Días 12-13 (Integración completa)
 """
 
 import tkinter as tk
+from tkinter import messagebox
 import time
 
 import cv2
@@ -187,6 +188,16 @@ class TalkinEyesApp:
             command=self._iniciar_calibracion,
         )
         self.btn_calibrar.place(x=20, y=240, width=105, height=40)
+        self.btn_reset = tk.Button(
+            self.ventana,
+            text="↺ Restablecer",
+            bg="#FEE2E2",
+            fg="#991B1B",
+            relief="flat",
+            font=("Arial", 10, "bold"),
+            command=self._restablecer_calibracion,
+        )
+        self.btn_reset.place(x=20, y=290, width=220, height=35)
 
         self.btn_emergencia = tk.Button(
             self.ventana,
@@ -202,9 +213,27 @@ class TalkinEyesApp:
         # Mostramos el menú principal y comenzamos el bucle de cámara.
         self.menu_actual = self.menu_principal
         self.menu_actual.iniciar()
-
         self.ventana.protocol("WM_DELETE_WINDOW", self._cerrar)
         self._bucle_camara()
+
+    def _al_fallar_calibracion(self) -> None:
+        """Restaura la aplicación si la calibración no puede continuar."""
+        self.esta_calibrando = False
+        self.blink_engine.estado_anterior = "abierto"
+        self.blink_engine.frames_cerrados = 0
+        self.blink_engine.min_ear_actual = 1.0
+        self.ui_calibracion.detener()
+        self.camara_label.place(x=20, y=20, width=220, height=165)
+        self.btn_calibrar.config(state="normal")
+        self.status_label.config(
+            text="🔴 Calibración no completada",
+            bg="#FEE2E2",
+            fg="#991B1B",
+        )
+        self.menu_actual.detener()
+        self.menu_confirmacion.detener()
+        self.menu_actual = self.menu_principal
+        self.menu_actual.iniciar()
 
     def _ordenar_menu(self, opciones, colores):
         """Ordena opciones por historial manteniendo sus colores emparejados."""
@@ -228,6 +257,9 @@ class TalkinEyesApp:
     def _iniciar_calibracion(self):
         """Pausa el juego y muestra la pantalla de calibración."""
         self.esta_calibrando = True
+        self.blink_engine.estado_anterior = "abierto"
+        self.blink_engine.frames_cerrados = 0
+        self.blink_engine.min_ear_actual = 1.0
         self.menu_actual.detener()
         self.btn_calibrar.config(state="disabled")
         
@@ -238,20 +270,73 @@ class TalkinEyesApp:
             ventana=self.ventana,
             camara=self.camara,
             detector=self.detector,
-            on_terminado=self._al_terminar_calibracion
+            on_terminado=self._al_terminar_calibracion,
+            on_fallida=self._al_fallar_calibracion,
         )
         self.ui_calibracion.iniciar()
 
+    def _restablecer_calibracion(self) -> None:
+        """Restablece el perfil y actualiza el motor de parpadeos."""
+
+        # Evitamos modificar los umbrales durante una calibración.
+        if self.esta_calibrando:
+            return
+
+        confirmar = tk.messagebox.askyesno(
+            "Restablecer calibración",
+            "¿Deseas eliminar la calibración personalizada "
+            "y volver a los valores por defecto?"
+        )
+
+        if not confirmar:
+            return
+
+        # Restauramos los valores predeterminados del perfil.
+        self.perfil.ear_baseline = 0.28
+        self.perfil.ear_closed = 0.10
+        self.perfil.umbral_cierre = 0.16
+        self.perfil.umbral_reapertura = 0.28
+
+        # Guardamos los valores en el JSON.
+        if not self.perfil.guardar():
+            tk.messagebox.showerror(
+                "Error",
+                "No se pudo guardar el perfil predeterminado."
+            )
+            return
+
+        # Aplicamos los umbrales al motor que está en ejecución.
+        self.blink_engine.umbral_cierre = self.perfil.umbral_cierre
+        self.blink_engine.umbral_reapertura = self.perfil.umbral_reapertura
+
+        # Limpiamos cualquier detección que estuviera en progreso.
+        self.blink_engine.estado_anterior = "abierto"
+        self.blink_engine.frames_cerrados = 0
+        self.blink_engine.min_ear_actual = 1.0
+        self.blink_engine.ultimo_blink_frames = 0
+        self.blink_engine.ultimo_blink_ear = 1.0
+
+        print("Calibración restablecida.")
+        print("Umbral cierre: 0.160")
+        print("Umbral reapertura: 0.280")
+
+        tk.messagebox.showinfo(
+            "Calibración restablecida",
+            "Se restauraron correctamente los valores por defecto."
+        )
     def _al_terminar_calibracion(self):
         """Se ejecuta cuando el usuario termina de calibrar."""
         print("✅ Calibración completada. Actualizando umbrales...")
         self.esta_calibrando = False
+        self.blink_engine.estado_anterior = "abierto"
+        self.blink_engine.frames_cerrados = 0
+        self.blink_engine.min_ear_actual = 1.0
         
         self.perfil.cargar()
         self.blink_engine.umbral_cierre = self.perfil.umbral_cierre
         self.blink_engine.umbral_reapertura = self.perfil.umbral_reapertura
         
-        self.ui_calibracion.instrucciones.pack_forget()
+        self.ui_calibracion.detener()
         self.camara_label.place(x=20, y=20, width=220, height=165)
         self.btn_calibrar.config(state="normal")
         
@@ -308,86 +393,104 @@ class TalkinEyesApp:
 
     def _bucle_camara(self) -> None:
         """Lee la cámara y detecta parpadeos periódicamente."""
-        frame = self.camara.read()
+        try:    
+            if self.esta_calibrando:
+                return
 
-        if self.esta_calibrando:
-            self.ventana.after(10, self._bucle_camara)
-            return
+            frame = self.camara.read()
 
-        if frame is not None:
-            # Procesamos la imagen para obtener los puntos de los ojos.
-            resultados = self.detector.detect(frame)
-            izq = self.extractor.extraer_ojo_izquierdo(resultados)
-            der = self.extractor.extraer_ojo_derecho(resultados)
-            alto, ancho, _ = frame.shape
-            ear = calcular_ear_promedio(izq, der, ancho, alto)
+            if frame is not None:
+                # Procesamos la imagen para obtener los puntos de los ojos.
+                resultados = self.detector.detect(frame)
+                izq = self.extractor.extraer_ojo_izquierdo(resultados)
+                der = self.extractor.extraer_ojo_derecho(resultados)
+                alto, ancho, _ = frame.shape
+                ear = calcular_ear_promedio(izq, der, ancho, alto)
 
-            # Si tenemos una cara, verificamos si está de frente.
-            esta_de_frente = False
-            yaw = 0.0
-            pitch = 0.0
-            if resultados.multi_face_landmarks:
-                cara = resultados.multi_face_landmarks[0]
-                esta_de_frente, yaw, pitch = self.head_pose.estimar(
-                    frame.shape,
-                    cara,
-                )
-                if esta_de_frente:
-                    self.status_label.config(
-                        text=f"🟢 Yaw: {int(yaw)} | Pitch: {int(pitch)}",
-                        bg="#F0F4F8",
-                        fg="#1E293B",
+                # Si tenemos una cara, verificamos si está de frente.
+                esta_de_frente = False
+                yaw = 0.0
+                pitch = 0.0
+                if resultados.multi_face_landmarks:
+                    cara = resultados.multi_face_landmarks[0]
+                    esta_de_frente, yaw, pitch = self.head_pose.estimar(
+                        frame.shape,
+                        cara,
                     )
+                    if esta_de_frente:
+                        self.status_label.config(
+                            text=f"🟢 Yaw: {int(yaw)} | Pitch: {int(pitch)}",
+                            bg="#F0F4F8",
+                            fg="#1E293B",
+                        )
+                    else:
+                        self.status_label.config(
+                            text=f"🔴 Gira: {int(yaw)} | Inclina: {int(pitch)}",
+                            bg="#FEE2E2",
+                            fg="#991B1B",
+                        )
                 else:
                     self.status_label.config(
-                        text=f"🔴 Gira: {int(yaw)} | Inclina: {int(pitch)}",
+                        text="🔴 Sin rostro",
                         bg="#FEE2E2",
                         fg="#991B1B",
                     )
-            else:
-                self.status_label.config(
-                    text="🔴 Sin rostro",
-                    bg="#FEE2E2",
-                    fg="#991B1B",
+
+                # Si no hay rostro, EAR o una orientación frontal válida,
+                # descartamos cualquier parpadeo que estuviera en progreso.
+                if (
+                    not resultados.multi_face_landmarks
+                    or ear is None
+                    or not esta_de_frente
+                ):
+                    self.blink_engine.estado_anterior = "abierto"
+                    self.blink_engine.frames_cerrados = 0
+                    self.blink_engine.min_ear_actual = 1.0
+                else:
+                    hubo_parpadeo = self.blink_engine.procesar(ear)
+                    if hubo_parpadeo:
+                        conf = self.confianza.calcular(
+                            self.blink_engine.ultimo_blink_frames,
+                            self.blink_engine.ultimo_blink_ear
+                        )
+                        print(f"Parpadeo detectado. Frames: {self.blink_engine.ultimo_blink_frames}, EAR: {self.blink_engine.ultimo_blink_ear:.3f}, Confianza: {conf*100:.1f}%")
+                        if conf >= 0.50:
+                            print(f"¡Parpadeo válido! (Confianza: {conf*100:.1f}%)")
+                            if time.time() - self.tiempo_ultimo_parpadeo > 1.5:
+                                self.menu_actual.seleccionar()
+                                self.tiempo_ultimo_parpadeo = time.time()
+                
+                # Convertimos el video de BGR a RGB y lo mostramos.
+                frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                imagen_tk = ImageTk.PhotoImage(
+                    Image.fromarray(frame_rgb).resize((240, 180))
                 )
-
-            # Si no hay rostro, EAR o una orientación frontal válida,
-            # descartamos cualquier parpadeo que estuviera en progreso.
-            if (
-                not resultados.multi_face_landmarks
-                or ear is None
-                or not esta_de_frente
-            ):
-                self.blink_engine.estado_anterior = "abierto"
-                self.blink_engine.frames_cerrados = 0
-                self.blink_engine.min_ear_actual = 1.0
-            else:
-                hubo_parpadeo = self.blink_engine.procesar(ear)
-                if hubo_parpadeo:
-                    conf = self.confianza.calcular(
-                        self.blink_engine.ultimo_blink_frames,
-                        self.blink_engine.ultimo_blink_ear
-                    )
-                    print(f"Parpadeo detectado. Frames: {self.blink_engine.ultimo_blink_frames}, EAR: {self.blink_engine.ultimo_blink_ear:.3f}, Confianza: {conf*100:.1f}%")
-                    if conf >= 0.50:
-                        print(f"¡Parpadeo válido! (Confianza: {conf*100:.1f}%)")
-                        if time.time() - self.tiempo_ultimo_parpadeo > 1.5:
-                            self.menu_actual.seleccionar()
-                            self.tiempo_ultimo_parpadeo = time.time()
-
-            # Convertimos el video de BGR a RGB y lo mostramos.
-            frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            imagen_tk = ImageTk.PhotoImage(
-                Image.fromarray(frame_rgb).resize((240, 180))
+                self.camara_label.imgtk = imagen_tk
+                self.camara_label.configure(image=imagen_tk)
+                
+        except Exception as e:
+            # 2. Si la cámara falla, atrapamos el error y NO cerramos el programa
+            print(f"Error en la cámara: {e}")
+            self.status_label.config(
+                text="🔴 Cámara desconectada. Reconectando...",
+                fg="red",
             )
-            self.camara_label.imgtk = imagen_tk
-            self.camara_label.configure(image=imagen_tk)
-
-        # Programamos el siguiente frame dentro de 10 milisegundos.
-        self.ventana.after(10, self._bucle_camara)
+                
+            # 3. Intentamos reiniciar la cámara
+            try:
+                self.camara.release()
+                self.camara.open()
+            except Exception as e_reconexion:
+                print(f"Fallo al reconectar: {e_reconexion}")
+                    
+        finally:
+            # 4. Pase lo que pase, el bucle sigue corriendo
+            self.ventana.after(10, self._bucle_camara)
 
     def _cerrar(self) -> None:
         """Cierra la cámara, la voz y la ventana."""
+        if hasattr(self, "ui_calibracion"):
+            self.ui_calibracion.detener()
         self.camara.release()
         self.detector.close()
         self.voz.detener()

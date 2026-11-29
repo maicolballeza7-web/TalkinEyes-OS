@@ -1,14 +1,18 @@
 """Cálculo de confianza para determinar si un parpadeo fue intencional."""
 
+import math
+
 
 class ConfidenceCalculator:
     """Calcula la confianza de que un parpadeo fue intencional."""
 
     def __init__(self) -> None:
-        self.frames_minimos: int = 10
+        self.frames_minimos: int = 13
 
- 
     def calcular(self, frames_cerrados: int, ear_promedio_cierre: float) -> float:
+        if not math.isfinite(ear_promedio_cierre) or ear_promedio_cierre < 0:
+            return 0.0
+
         if frames_cerrados < self.frames_minimos:
             return 0.0
 

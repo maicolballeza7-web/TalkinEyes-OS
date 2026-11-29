@@ -16,19 +16,16 @@ class EmergencyNotifier:
         self.topic_arn = topic_arn
 
     def enviar_alerta(self, mensaje: str) -> bool:
-        """Imprime una alerta con formato SNS y confirma su envío simulado."""
+        """Imprime una alerta estructurada sin llamar a AWS."""
         alerta = {
             "timestamp": datetime.now().isoformat(),
             "topic": self.topic_arn,
             "mensaje": mensaje,
             "estado": "enviada",
         }
-        alerta_json = json.dumps(alerta, indent=4, ensure_ascii=False)
-
         print("\n" + "=" * 60)
         print("🚨 ALERTA AWS ENVIADA 🚨")
         print("=" * 60)
-        print(alerta_json)
+        print(json.dumps(alerta, indent=4, ensure_ascii=False))
         print("=" * 60 + "\n")
-
         return True

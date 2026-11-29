@@ -5,7 +5,7 @@ class BlinkEngine:
         # Definimos los valores que controlan cuándo el ojo se cierra y se abre.
         self.umbral_cierre: float = 0.16
         self.umbral_reapertura: float = 0.28
-        self.frames_minimos: int = 10
+        self.frames_minimos: int = 13
         self.min_ear_actual: float = 1.0
         self.ultimo_blink_frames: int = 0
         self.ultimo_blink_ear: float = 1.0
