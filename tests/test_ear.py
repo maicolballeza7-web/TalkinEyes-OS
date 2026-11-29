@@ -2,7 +2,7 @@
 
 
 from types import SimpleNamespace
-
+import pytest
 
 from core.ear import calcular_ear, calcular_ear_promedio
 
