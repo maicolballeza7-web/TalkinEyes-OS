@@ -24,3 +24,10 @@ dist/
 # Local environment files
 .env
 .env.*
+
+# Datos locales de TalkinEyes
+/perfil_usuario.json
+
+# Perfiles y resultados experimentales
+/experimental/data/profiles/
+/experimental/data/*.csv
