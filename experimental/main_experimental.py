@@ -113,8 +113,7 @@ class ExperimentalBenchmark:
         self.session_id: str | None = None
         self.participant_id = ""
         self.wears_glasses = ""
-        self.session_detected_count = 0
-        self.training_detected_count = 0
+        self.session_vp_count = 0
         self.mode = "idle"
         self.training_blink_engine: BlinkEngine | None = None
         self.last_training_selection_time = 0.0
@@ -241,7 +240,7 @@ class ExperimentalBenchmark:
                 usa_lentes=self.wears_glasses,
             )
             self.session_id = self.manager.session_id
-            self.session_detected_count = 0
+            self.session_vp_count = 0
             self.game.reset_score()
             self._reset_blink_state()
             self.mode = "testing"
@@ -280,7 +279,6 @@ class ExperimentalBenchmark:
         )
         self.last_training_selection_time = 0.0
         self.training_detected = False
-        self.training_detected_count = 0
         self.mode = "training"
         self.accepting_events = False
         self.training_deadline = time.monotonic() + TRAINING_DURATION_SECONDS
@@ -425,6 +423,9 @@ class ExperimentalBenchmark:
                 attempt_made,
                 now=self.round_ended_at,
             )
+            if row["resultado"] == "TP":
+                self.session_vp_count += 1
+                self.game.update_score(self.session_vp_count)
             self.logger.append(row)
         except Exception as error:
             self._stop_session_after_error(f"No se pudo guardar la ronda: {error}")
@@ -436,8 +437,6 @@ class ExperimentalBenchmark:
             if self.training_detected:
                 return
             self.training_detected = True
-            self.training_detected_count += 1
-            self.game.update_training_score(self.training_detected_count)
             self.game.show_training_detected()
             if self.training_timer_id is not None:
                 self.root.after_cancel(self.training_timer_id)
@@ -462,14 +461,13 @@ class ExperimentalBenchmark:
 
         phase = manager.current.phase
         activate = manager.register_selection(confidence)
-        self.session_detected_count += 1
         self.game.update_selection(
             phase,
             manager.current.activation_count,
             activate,
             0,
             manager.current.activation_count,
-            score=self.session_detected_count,
+            score=self.session_vp_count,
         )
 
     def _camera_loop(self) -> None:

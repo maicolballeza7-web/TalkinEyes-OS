@@ -235,7 +235,7 @@ def test_seleccion_valida_en_descanso_se_actualiza_sin_fallar() -> None:
     app.manager = manager
     app.game = SimpleNamespace(update_selection=Mock())
     app.mode = "testing"
-    app.session_detected_count = 0
+    app.session_vp_count = 0
 
     app._selection_received(0.9)
 
@@ -245,11 +245,11 @@ def test_seleccion_valida_en_descanso_se_actualiza_sin_fallar() -> None:
         False,
         0,
         1,
-        score=1,
+        score=0,
     )
 
 
-def test_score_suma_eventos_validos_sin_alterar_clasificacion() -> None:
+def test_score_no_suma_deteccion_antes_del_marcador() -> None:
     manager = crear_manager()
     manager.start_next(now=0.0)
     app = ExperimentalBenchmark.__new__(ExperimentalBenchmark)
@@ -257,11 +257,11 @@ def test_score_suma_eventos_validos_sin_alterar_clasificacion() -> None:
     app.manager = manager
     app.game = SimpleNamespace(update_selection=Mock())
     app.mode = "testing"
-    app.session_detected_count = 0
+    app.session_vp_count = 0
 
     app._selection_received(0.9)
 
-    assert app.session_detected_count == 1
+    assert app.session_vp_count == 0
     assert manager.current.activation_count == 0
     app.game.update_selection.assert_called_once_with(
         INTENTIONAL,
@@ -269,27 +269,87 @@ def test_score_suma_eventos_validos_sin_alterar_clasificacion() -> None:
         False,
         0,
         0,
-        score=1,
+        score=0,
     )
 
 
-def test_score_de_entrenamiento_es_local_y_no_guarda_registros() -> None:
+def test_score_solo_suma_un_tp_confirmado(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "experimental.trial_manager.time.monotonic",
+        lambda: 2.0,
+    )
+    manager = crear_manager()
+    manager.start_next(now=0.0)
+    manager.mark_attempt_started(now=1.0)
     app = ExperimentalBenchmark.__new__(ExperimentalBenchmark)
-    app.mode = "training"
-    app.training_detected = False
-    app.training_detected_count = 0
-    app.training_timer_id = None
-    app.training_countdown_id = None
-    app.root = SimpleNamespace(after=Mock(return_value="finish-timer"))
+    app.accepting_events = True
+    app.manager = manager
+    app.mode = "testing"
+    app.session_vp_count = 0
+    app.logger = SimpleNamespace(append=Mock())
     app.game = SimpleNamespace(
-        update_training_score=Mock(),
-        show_training_detected=Mock(),
+        update_score=Mock(),
+        update_selection=Mock(),
     )
+    app._start_next_trial = Mock()
+
+    app._selection_received(0.9)
+    assert app.session_vp_count == 0
+    app.game.update_selection.assert_called_once_with(
+        INTENTIONAL,
+        1,
+        True,
+        0,
+        1,
+        score=0,
+    )
+
+    app.round_ended_at = 9.0
+    app._finish_round(attempt_made=True)
+
+    assert app.session_vp_count == 1
+    app.game.update_score.assert_called_once_with(1)
+    assert app.logger.append.call_args.args[0]["resultado"] == "TP"
+
+
+def test_score_no_suma_fp_en_descanso() -> None:
+    manager = crear_manager()
+    manager.start_next(now=0.0)
+    manager.finish_current(attempt_made=False, now=1.0)
+    manager.start_next(now=1.0)
+    app = ExperimentalBenchmark.__new__(ExperimentalBenchmark)
+    app.accepting_events = True
+    app.manager = manager
+    app.game = SimpleNamespace(update_selection=Mock())
+    app.mode = "testing"
+    app.session_vp_count = 0
 
     app._selection_received(0.9)
 
-    assert app.training_detected_count == 1
-    app.game.update_training_score.assert_called_once_with(1)
+    assert manager.current.activation_count == 1
+    assert app.session_vp_count == 0
+    app.game.update_selection.assert_called_once_with(
+        REST,
+        1,
+        False,
+        0,
+        1,
+        score=0,
+    )
+
+
+def test_deteccion_de_entrenamiento_no_cuenta_como_vp() -> None:
+    app = ExperimentalBenchmark.__new__(ExperimentalBenchmark)
+    app.mode = "training"
+    app.training_detected = False
+    app.training_timer_id = None
+    app.training_countdown_id = None
+    app.root = SimpleNamespace(after=Mock(return_value="finish-timer"))
+    app.game = SimpleNamespace(show_training_detected=Mock())
+
+    app._selection_received(0.9)
+
+    assert app.training_detected is True
     app.game.show_training_detected.assert_called_once()
 
 

@@ -153,7 +153,6 @@ class ExperimentalGame:
         self.on_close: Callable[[], None] | None = None
         self.glasses_var = tk.StringVar(value="")
         self.score = 0
-        self.training_score = 0
 
         self._label(root, "TalkinEyes", 17, True).place(
             x=24, y=18, width=260, height=34
@@ -516,7 +515,7 @@ class ExperimentalGame:
         badge.create_text(
             47,
             31,
-            text="SCORE",
+            text="VP",
             fill=GREEN_DARK,
             font=("Arial", 9, "bold"),
         )
@@ -596,8 +595,10 @@ class ExperimentalGame:
     def show_training(self, duration_seconds: int) -> None:
         self.training_instruction.config(text="Entrenamiento tranquilo")
         self.training_status.config(text="")
-        self.training_score = 0
-        self.update_training_score(0)
+        self.training_score_badge.itemconfigure(
+            self.training_score_value,
+            text="0",
+        )
         self.training_countdown.config(text=f"Tiempo: {duration_seconds} s")
         self.training_mascot.pack(pady=2)
         self.training_retry_button.pack_forget()
@@ -671,9 +672,9 @@ class ExperimentalGame:
         activate: bool,
         pre_attempt_count: int = 0,
         post_attempt_count: int = 0,
-        score: int | None = None,
+        score: int = 0,
     ) -> None:
-        self.update_score(count if score is None else score)
+        self.update_score(score)
         if phase == "intentional":
             if activate:
                 self.target_canvas.itemconfig(
@@ -697,19 +698,12 @@ class ExperimentalGame:
                 )
         else:
             self.round_status.config(
-                text=f"¡Buen parpadeo! Score de la ronda: {count}"
+                text=f"Activaciones válidas en el descanso: {count}"
             )
 
     def update_score(self, count: int) -> None:
         self.score = count
         self.score_badge.itemconfigure(self.score_value, text=str(count))
-
-    def update_training_score(self, count: int) -> None:
-        self.training_score = count
-        self.training_score_badge.itemconfigure(
-            self.training_score_value,
-            text=str(count),
-        )
 
     def reset_score(self) -> None:
         self.update_score(0)
